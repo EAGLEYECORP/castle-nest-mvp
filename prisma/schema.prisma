@@ -1,0 +1,209 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  AGENT
+}
+
+enum PropertySource {
+  DEVELOPER
+  SECONDARY
+  FEED
+}
+
+enum PropertyStatus {
+  AVAILABLE
+  RESERVED
+  SOLD
+}
+
+enum LeadChannel {
+  WEB
+  WHATSAPP
+  EMAIL
+}
+
+enum LeadIntent {
+  BUY
+  INVEST
+}
+
+enum LeadStatus {
+  NEW
+  QUALIFIED
+  VIEWING
+  WON
+  LOST
+}
+
+enum OpportunityStage {
+  IDENTIFIED
+  PRESENTED
+  NEGOTIATION
+  CLOSED
+  LOST
+}
+
+enum ViewingStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum ConversationChannel {
+  WEB
+  WHATSAPP
+  EMAIL
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role     @default(AGENT)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  assignedLeads Lead[]  @relation("AssignedAgent")
+}
+
+model Property {
+  id          String         @id @default(cuid())
+  externalId  String?        @unique
+  source      PropertySource @default(SECONDARY)
+  title       String
+  description String
+  area        String
+  developer   String?
+  type        String
+  bedrooms    Int
+  bathrooms   Int            @default(1)
+  priceAed    Int
+  sqft        Int
+  status      PropertyStatus @default(AVAILABLE)
+  images      String         @default("[]") // JSON array of URLs
+  featured    Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  opportunities Opportunity[]
+  viewings      Viewing[]
+}
+
+model Lead {
+  id             String      @id @default(cuid())
+  name           String
+  email          String?
+  phone          String?
+  channel        LeadChannel @default(WEB)
+  budgetAed      Int?
+  preferredAreas String      @default("[]") // JSON array
+  bedrooms       Int?
+  intent         LeadIntent  @default(BUY)
+  score          Int         @default(0)
+  status         LeadStatus  @default(NEW)
+  notes          String?
+  assignedToId   String?
+  assignedTo     User?       @relation("AssignedAgent", fields: [assignedToId], references: [id])
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  conversations  Conversation[]
+  viewings       Viewing[]
+  client         Client?
+}
+
+model Client {
+  id        String   @id @default(cuid())
+  leadId    String   @unique
+  lead      Lead     @relation(fields: [leadId], references: [id])
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model InvestorProfile {
+  id                 String        @id @default(cuid())
+  name               String
+  email              String?
+  phone              String?
+  entity             String?
+  region             String
+  ticketSizeAed      Int
+  targetYieldPct     Float?
+  strategy           String
+  thesisSummary      String?
+  qualificationScore Int           @default(0)
+  status             String        @default("NEW")
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  opportunities      Opportunity[]
+}
+
+model Opportunity {
+  id           String           @id @default(cuid())
+  investorId   String
+  investor     InvestorProfile  @relation(fields: [investorId], references: [id])
+  propertyId   String
+  property     Property         @relation(fields: [propertyId], references: [id])
+  projectedRoi Float?
+  stage        OpportunityStage @default(IDENTIFIED)
+  notes        String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+}
+
+model Conversation {
+  id        String              @id @default(cuid())
+  leadId    String?
+  lead      Lead?               @relation(fields: [leadId], references: [id])
+  channel   ConversationChannel
+  subject   String?
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+  messages  Message[]
+}
+
+model Message {
+  id             String           @id @default(cuid())
+  conversationId String
+  conversation   Conversation     @relation(fields: [conversationId], references: [id])
+  direction      MessageDirection
+  body           String
+  aiGenerated    Boolean          @default(false)
+  meta           String?          // JSON
+  createdAt      DateTime         @default(now())
+}
+
+model Viewing {
+  id          String        @id @default(cuid())
+  leadId      String
+  lead        Lead          @relation(fields: [leadId], references: [id])
+  propertyId  String
+  property    Property      @relation(fields: [propertyId], references: [id])
+  scheduledAt DateTime
+  status      ViewingStatus @default(SCHEDULED)
+  notes       String?
+  createdAt   DateTime      @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actor      String
+  action     String
+  entityType String
+  entityId   String?
+  payload    String   @default("{}") // JSON
+  createdAt  DateTime @default(now())
+}
